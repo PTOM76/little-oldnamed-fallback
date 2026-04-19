@@ -1,21 +1,24 @@
-package net.pitan76.littleintermediaryfallback;
+package net.pitan76.littleoldnamedfallback;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.ModContainer;
-import net.fabricmc.loader.api.entrypoint.EntrypointContainer;
+import net.neoforged.fml.loading.FMLLoader;
+import net.neoforged.fml.loading.moddiscovery.ModInfo;
+import net.neoforged.neoforgespi.locating.IModFile;
 
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
+import java.util.stream.Stream;
 
 public class Config {
-    private static final File configDir = FabricLoader.getInstance().getConfigDir().toFile();
+    private static final File configDir = new File(FMLLoader.getCurrent().getGameDir().toFile(), "config");
     private static final File oldFile = new File(configDir, "littleobffallback.json");
-    private static final File file = new File(configDir, "littleintermediaryfallback.json");
+    private static final File file = new File(configDir, "littleoldnamedfallback.json");
 
     private static Map<String, Object> map = new HashMap<>();
 
@@ -24,9 +27,9 @@ public class Config {
     public static void init() {
         if (oldFile.exists()) {
             if (oldFile.renameTo(file)) {
-                System.out.println("[LittleIntermediaryFallback] Renamed old config file to new one.");
+                System.out.println("[LittleOldnamedFallback] Renamed old config file to new one.");
             } else {
-                System.out.println("[LittleIntermediaryFallback] Failed to rename old config file. Please check your config directory.");
+                System.out.println("[LittleOldnamedFallback] Failed to rename old config file. Please check your config directory.");
             }
         }
 
@@ -62,10 +65,10 @@ public class Config {
     }
 
     private static String calcModsHash() {
-        List<String> mods = FabricLoader.getInstance().getAllMods().stream()
+        List<String> mods = FMLLoader.getCurrent().getLoadingModList().getMods().stream()
                 .map(mod ->
-                        mod.getMetadata().getId() + ":"
-                                + mod.getMetadata().getVersion().getFriendlyString())
+                        mod.getModId() + ":"
+                                + mod.getVersion().getQualifier())
                 .sorted().toList();
 
         String state = String.join(",", mods);
@@ -73,34 +76,46 @@ public class Config {
     }
 
     public static List<String> createTargetPackages() {
-        List<ModContainer> targetMods = FabricLoader.getInstance().getAllMods().stream()
-                .filter(mod -> mod.getMetadata().getDependencies().stream().anyMatch(
+        List<String> targetPackages = new ArrayList<>();
+
+        List<ModInfo> targetMods = FMLLoader.getCurrent().getLoadingModList().getMods().stream()
+                .filter(mod -> mod.getDependencies().stream().anyMatch(
                         depend -> depend.getModId().equals("mcpitanlib"))).toList();
 
-        targetMods.forEach(container -> System.out.println("[LittleIntermediaryFallback] Detected mod: " + container.getMetadata().getId()));
+        targetMods.forEach(container -> System.out.println("[LittleOldnamedFallback] Detected mod: " + container.getModId()));
 
-        List<EntrypointContainer<Object>> entries =
-                FabricLoader.getInstance().getEntrypointContainers("main", Object.class);
-
-        return targetMods.stream().map(mod -> {
-            for (EntrypointContainer<Object> container : entries) {
-                if (container.getProvider().getMetadata().getId().equals(mod.getMetadata().getId())) {
-                    String definition = container.getDefinition().replace('.', '/');;
-
-                    // class名を取り除く
-                    String packageName = definition.contains("/") ? definition.substring(0, definition.lastIndexOf('/')) : definition;
-
-                    // エントリーポイントのパッケージ名から、"/fabric", "/forge", "/neoforge"で終わる部分を削除
-                    if (packageName.endsWith("/fabric") || packageName.endsWith("/forge") || packageName.endsWith("/neoforge")) {
-                        packageName = packageName.substring(0, packageName.lastIndexOf('/'));
-                    }
-
-//                    System.out.printf("[LittleIntermediaryFallback] Target mod: %s, Entry point class: %s%n", mod.getMetadata().getId(), packageName);
-                    return packageName + "/";
-                }
+        for (ModInfo mod : targetMods) {
+            IModFile modFile = mod.getOwningFile().getFile();
+            String basePackage = extractBasePackage(modFile);
+            if (basePackage != null) {
+//                System.out.println("[LittleOldnamedFallback] Detected root package for " + mod.getModId() + ": " + basePackage);
+                targetPackages.add(basePackage);
             }
-            return "";
-        }).filter(s -> !s.isEmpty()).toList();
+        }
+        return targetPackages;
+    }
+
+    private static String extractBasePackage(IModFile modFile) {
+
+        try {
+            Set<String> commonExclusions = Set.of("java", "net/minecraft", "com/google", "org/apache", "org/spongepowered");
+
+            Path root = modFile.getFilePath();
+
+            try (Stream<Path> stream = Files.walk(root, 2)) {
+                return stream
+                        .filter(p -> p.toString().endsWith(".class"))
+                        .map(p -> root.relativize(p).toString().replace("\\", "/"))
+                        .filter(s -> !s.startsWith("META-INF/"))
+                        .filter(s -> commonExclusions.stream().noneMatch(s::startsWith))
+                        .map(s -> s.contains("/") ? s.substring(0, s.indexOf('/') + 1) : null)
+                        .filter(Objects::nonNull)
+                        .findFirst()
+                        .orElse(null);
+            }
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public static List<String> getTargetPackages() {
@@ -109,7 +124,7 @@ public class Config {
     }
 
     public static void load() {
-        // Load littleintermediaryfallback.json
+        // Load littleoldnamedfallback.json
         if (!file.exists()) return;
 
         try (var reader = new FileReader(file)) {
@@ -120,7 +135,7 @@ public class Config {
     }
 
     public static void save() {
-        // Save littleintermediaryfallback.json
+        // Save littleoldnamedfallback.json
         try {
             String json = gson.toJson(map);
             if (configDir.exists() || configDir.mkdirs())

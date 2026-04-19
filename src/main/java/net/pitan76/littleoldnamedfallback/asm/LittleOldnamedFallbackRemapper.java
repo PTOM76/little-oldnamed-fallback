@@ -1,4 +1,4 @@
-package net.pitan76.littleintermediaryfallback.asm;
+package net.pitan76.littleoldnamedfallback.asm;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -12,12 +12,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class LittleIntermediaryFallbackRemapper extends Remapper {
+public class LittleOldnamedFallbackRemapper extends Remapper {
 
     public boolean isChanged = false;
     private final ClassLoader loader;
 
-    public LittleIntermediaryFallbackRemapper(ClassLoader loader) {
+    public LittleOldnamedFallbackRemapper(ClassLoader loader) {
         super(Opcodes.ASM9);
         this.loader = loader;
     }
