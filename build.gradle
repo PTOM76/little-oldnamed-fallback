@@ -26,7 +26,6 @@ repositories {
 }
 
 dependencies {
-    compileOnly 'cpw.mods:modlauncher:11.0.4'
 }
 
 sourceSets.main.resources {
